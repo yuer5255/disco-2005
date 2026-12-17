@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DISCO · 霓虹舞厅</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-content:center;justify-items:center;background:radial-gradient(ellipse at 50% 38%,#42297a,transparent 64%),repeating-linear-gradient(90deg,#ffffff04 0 1px,transparent 1px 42px),repeating-linear-gradient(#ffffff04 0 1px,transparent 1px 42px),#100c25;color:#cbc3ed;font:15px system-ui;touch-action:manipulation}
+main{width:min(96vw,59svh,530px);font-size:min(4vw,2.45svh,22px);padding:0 4% 4%;background:linear-gradient(110deg,#faf9ff,#c7c9dc 26%,#9499b6 63%,#e3e4f1);border-radius:9%/7%;box-shadow:inset 0 3px 2px white,inset 0 -5px 3px #707293,0 7px #48496e,0 28px 55px #08041c}
+header,footer{display:flex;align-items:center;justify-content:space-between}
+header{height:3em;padding:0 .6em;color:#353452;text-shadow:0 1px white}
+strong{font:bold italic 1.35em Arial;letter-spacing:.09em}
+i{background:repeating-linear-gradient(90deg,#35354d 0 3px,transparent 3px 7px);width:25%;height:.55em;border-radius:10px}
+button{font:inherit;font-weight:bold;cursor:pointer;color:#222144;border:none;background:linear-gradient(#fcfcff,#b6bcd4);box-shadow:0 3px 1px #636789,inset 0 2px white;border-radius:.7em;min-height:2.35em}
+button:active{transform:translateY(2px)}header button{font-size:.71em;width:6em}
+section{border:.45em solid #212036;border-radius:.65em;box-shadow:0 2px white,0 -2px #65677e;overflow:hidden;background:#dfeafa}
+#lcd{position:relative;aspect-ratio:1;overflow:hidden;color:#161a39}
+canvas{display:block;width:100%;image-rendering:pixelated}
+#panel{position:absolute;inset:0;background:linear-gradient(#f6f8ff,#cbd8f4);overflow:auto;scrollbar-width:thin}
+#panel:empty,#msg:empty{display:none}
+h3{text-align:center;margin:0;background:#bac9e9;line-height:1.85;font-size:1em}
+p{margin:.7em;line-height:1.6;font-size:.9em;white-space:pre-line}
+.row{display:flex;align-items:center;justify-content:space-between;padding:0 .65em;text-align:left;width:100%;background:none;border-radius:0;box-shadow:none;min-height:2.45em;font-weight:500}
+.active{background:#cc2342;color:white}small{font-size:.8em}
+#msg{position:absolute;bottom:10%;left:5%;width:90%;background:#edf4ff;color:#19234a;padding:.8em;border:3px double #565b88;text-align:center;pointer-events:none}
+footer{font-weight:bold;background:#edf2ff;color:#222947;height:2em;padding:0 .6em;border-top:1px solid #acbad9}
+nav{display:grid;grid-template-columns:1.55fr 1fr 1.55fr 1fr 1.55fr;gap:.35em;margin:.85em 0 .3em}
+#ok{background:linear-gradient(#ff6581,#b70537);color:white;box-shadow:0 3px #82072f,inset 0 2px #ffa4ad}
+aside{margin-top:2em;font-size:13px;letter-spacing:.06em;text-align:center}
+#guide{width:100%;background:#18153d;color:#ffdf70;text-align:left;padding:.55em .8em;font-size:.86em;box-shadow:none;border-radius:0;border-top:1px solid #534287}
+#guide span{display:block;color:#fff;font-weight:400;line-height:1.6}
+#guide small{color:#94f6ff}
+progress{width:36%;height:.7em;float:right;margin-top:.45em;accent-color:#39dfde}
+#ok{font-size:.85em}
+nav{grid-template-columns:1.4fr 1fr 2.2fr 1fr 1.4fr}
+@media(prefers-reduced-motion:no-preference){.glow{animation:pulse 1.8s infinite alternate}}
+@keyframes pulse{to{outline:2px solid #ffda76;filter:brightness(1.13)}}
+</style>
+<main><header><strong>DISCO</strong><i></i><button id="sound">♫ 开音乐</button></header>
+<section><div id="lcd"><canvas width="240" height="240"></canvas><div id="panel"></div><div id="msg" role="status"></div></div>
+<button id="guide" hidden><b id="mission"></b><span id="action"></span><progress id="progress" max="1"></progress><small id="amount"></small></button>
+<footer><span id="left"></span><small id="center"></small><span id="right"></span></footer></section>
+<nav><button id="menu">菜单</button><button id="up">▲</button><button id="ok">营业</button><button id="down">▼</button><button id="back">状态</button></nav></main>
+<aside>2 / 8 上下　·　5 确认　·　0 返回　·　M 菜单</aside>
+<script>
+const $=id=>document.getElementById(id)
+const ctx=document.querySelector('canvas').getContext('2d')
+const {floor,sin,cos,PI}=Math
+// 像素坐标统一取整，避免舞池随动画抖动
+function box(x,y,w,h,c){
+ ctx.fillStyle=c
+ ctx.fillRect(floor(x),floor(y),w,h)
+}
+
+function label(s,x,y,c='#10204c'){
+ ctx.fillStyle=c
+ ctx.font='bold 10px monospace'
+ ctx.fillText(s,x,y)
+}
+
+// 绘制菱形地砖
+function tile(x,y,w,h,c){
+ for(let j=-h;j<h;j++){
+  const r=Math.ceil(w*(1-Math.abs(j+.5)/h))
+  box(x-r,y+j,2*r,1,c)
+ }
+}
+
+const shirts=['#ff387c','#4fffff','#ffca36','#a485ff','#abff56','#fff5ee']
+const hair=['#31204d','#ffad38','#772456','#251c52','#d14327','#2b1339']
+// 每位舞客按不同节拍摆手、踏步
+function dancer(x,y,n,b){
+ const a=sin(b+n*2),h=hair[n%6],s=shirts[n%6],skin=n%3?'#ffbd8b':'#bd695f'
+ const k=y-22+floor(1.6*a)
+ tile(x,y,10,3,'#10145688')
+ for(let d of [-1,1]){
+  const f=x+d*(3+floor(a*1.8))
+  box(f-2,k+14,4,y-k-14,'#191340')
+  box(f-2,y-2,5,2,'#fff3ee')
+  box(x+d*6-1,k+10,3,4,s)
+  box(x+d*8-1,k+10+floor(a*d*4),3,5,skin)
+ }
+ box(x-5,k+8,10,8,'#271337')
+ box(x-4,k+8,8,6,s)
+ box(x-3,k+9,2,4,'#fff9')
+ box(x-5,k,10,8,h)
+ box(x-4,k+3,8,5,skin)
+ box(x-6,k+1,12,3,h)
+ box(x-3,k-1,6,2,h)
+ box(x-3,k+4,7,2,'#241338')
+ box(x,k+7,2,1,'#fff')
+ if(n%2)box(x-6,k+4,3,7,h)
+}
+
+// 标题和入场共用动画时钟，切换场景时重新计时
+let scene='title',sceneTime=0,best=0
+const clamp=v=>Math.min(1,Math.max(0,v))
+
+// 用像素圆绘制镜球和主持人的卷发
+function disc(x,y,r,color){
+ for(let j=-r;j<=r;j++){
+  const w=floor(Math.sqrt(r*r-j*j))
+  box(x-w,y+j,2*w+1,1,color)
+ }
+}
+
+// 标题页只绘图，不创建音频上下文
+function titleScreen(t){
+ box(0,0,240,240,'#0c0824')
+ if(t<.85){
+  const w=floor(110*clamp(t*3))
+  box(120-w,120,2*w,2,'#65e6ff')
+  for(let i=0;i<3;i++)label('♫',86+i*30,119-t*(35+i*8),'#ffd5ff')
+  return
+ }
+ const u=t-.85
+ const pulse=sin(u*6)
+ disc(120,99,84,'#422076')
+ for(let j=-15;j<=15;j++){
+  const r=Math.sqrt(256-j*j)
+  for(let i=-16;i<16;i++){
+   const x=i+u*3%1
+   if(Math.abs(x)>r)continue
+   const v=sin(x*.46+j*.2)+cos(j*.63-u)
+   box(118+x*5,97+j*5,5,4,['#6023b1','#8836de','#b666f0','#e39bff','#fff'][floor((v+2)*1.24)])
+  }
+ }
+ for(let i=0;i<28;i++){
+  const x=(i*73+17)%232,y=14+(i*47)%165
+  if(sin(u*4+i)<0)continue
+  box(x-3,y,7,1,'white')
+  box(x,y-3,1,7,'white')
+ }
+ for(let i=0;i<6;i++)label('♫',i%2?201:23,38+i*20+6*sin(u*2+i),'#50faff')
+ ctx.save()
+ ctx.translate(120+floor(pulse*4),95+floor(3*cos(u*6)))
+ const ink='#170e34',skin='#ffa766'
+ disc(0,-12,39,ink)
+ for(let i=0;i<14;i++){
+  const x=floor(36*cos(i*PI/7)),y=floor(30*sin(i*PI/7))-13
+  disc(x,y,13,ink)
+  if(y<-15)box(x-5,y-9,8,3,'#6745ad')
+ }
+ for(let d of [-1,1]){
+  for(let k=0;k<42;k++){
+   const y=34-k*(d===-1?1.14:.58)+d*pulse*4
+   box(d*(26+k)-6,y,13,14,ink)
+   box(d*(26+k)-4,y+2,9,10,skin)
+  }
+  const y=d===-1?-15:8
+  disc(d*68,y,8,skin)
+  for(let j=0;j<12;j++){
+   box(d*68-5-j*.35,y-5-j,5,2,'#ffcc8c')
+   box(d*68+1+j*.35,y-5-j,5,2,'#ffcc8c')
+  }
+  box(d*68-5,y-2,10,4,'#ffcc8c')
+  box(d*68-5,y+6,11,4,'#6cfff3')
+ }
+ box(-29,22,58,45,ink)
+ box(-26,24,52,43,'#e33383')
+ box(-9,20,18,48,'#9ff8ff')
+ disc(0,1,26,ink)
+ disc(0,1,23,skin)
+ box(-21,-22,42,12,ink)
+ box(-27,-7,54,5,ink)
+ for(let x of [-24,2]){
+  box(x,-9,22,15,ink)
+  box(x+3,-7,16,9,'#7931cc')
+  box(x+5,-7,5,4,'#f9dcff')
+ }
+ box(-8,11,17,7,ink)
+ box(-6,11,13,3,'white')
+ ctx.restore()
+ ctx.save()
+ ctx.textAlign='center'
+ ctx.font='900 italic 53px Arial'
+ ctx.lineWidth=6
+ ctx.strokeStyle='#150c35'
+ ;[...'DISCO'].forEach((c,i)=>{
+  const k=clamp((u-.35-i*.17)*2)
+  if(!k)return
+  const x=42+i*39,y=183+floor(72*(1-k)**2-9*sin(k*PI))
+  ctx.strokeText(c,x,y)
+  ctx.fillStyle='#8730df'
+  ctx.fillText(c,x,y+3)
+  ctx.fillStyle=k===1?'#fff0ff':'#72ffff'
+  ctx.fillText(c,x,y)
+ })
+ ctx.restore()
+ if(t<1.3)box(0,0,240,240,'rgba(12,8,36,'+clamp((1.3-t)/.45)+')')
+ if(t>2.45&&sin(t*5)>-.6)label('按任意键开始',90,216,'#fff')
+}
+
+// 返回标题不清除进度，退出只结束当前游戏会话
+function toTitle(){
+ running=false
+ scene='title'
+ sceneTime=0
+ closeAll()
+}
+
+// 开始或续玩时先让舞客入场，再计营业时间
+function enterClub(){
+ scene='entry'
+ sceneTime=0
+ running=false
+ closeAll()
+}
+
+// 主菜单允许直接继续上一次的营业进度
+function home(){
+ scene='home'
+ stack=[]
+ show('ＤＩＳＣＯ',[
+  [g.end?'查看结果':g.seen?'继续游戏':'开始游戏',()=>g.end?show(g.end,[['返回',back]],g.report):enterClub()],
+  ['新游戏',levels],
+  ['最高分',()=>show('最高分',[['返回',back]],'历次打烊最高净资金 '+money(best))],
+  ['游戏规则说明',help],
+  ['声音设置',()=>show('声音设置',[['开启音乐',()=>{if(!timer)music();back()}],['关闭音乐',()=>{if(timer)music();back()}]],'每次打开默认静音，音乐仅在营业时播放。')],
+  ['退出',toTitle]
+ ])
+}
+
+// 标题按键跳过动画，入场结束后等待玩家主动营业
+function skipScene(){
+ if(scene==='title')home()
+ else if(scene==='entry'){
+  scene='club'
+  running=false
+  room(elapsed)
+  const first=!g.seen
+  g.seen=true
+  save()
+  if(first)welcome()
+  else render()
+ }
+}
+
+// 墙面、灯球、灯光和音响随设备投入变化
+function room(t){
+ const b=t*PI*4
+ for(let y=0;y<240;y++)box(0,y,240,1,'hsl(222 89% '+(24+y*.14)+'%)')
+ for(let x=0;x<240;x++){
+  const d=floor(Math.abs(x-120)/2)
+  box(x,0,1,86+d,x<120?'#18227b':'#151653')
+  for(let y of [22,25,80,84])box(x,y+d,1,2,y<30?'#875bff':'#24ebff')
+ }
+ for(let j=0;j<5;j++)for(let i=0;i<5;i++){
+  const x=120+(i-j)*24,y=108+(i+j)*12
+  tile(x,y,24,12,'#1b197d')
+  tile(x,y,23,11,['#00afe6','#514aff','#09e4ee','#fb50da','#fff6bc','#9f74ff'][(i*3+j+floor(t*2))%(g.light?6:3)])
+ }
+ for(let d of [-1,1]){
+  for(let i=0;i<6;i++)for(let j=0;j<3;j++){
+   const x=120+d*(11+19*i),y=40+i*9+16*j
+   const c=g.light&&sin(b/2+i+j)>.1?'#ff91ed':'#394ec2'
+   box(x-3,y,7,1,c);box(x,y-3,1,7,c);box(x-1,y-1,3,3,c)
+  }
+  const x=120+d*85
+  box(x-12,93,25,43,'#0a0c31');box(x-10,95,20,38,'#3d448b')
+  for(let y of [104,123])for(let r of [9,7,4,2]){
+   ctx.fillStyle=r===9?'#111436':r===7?'#272359':r===4?(g.audio?'#ff4ab7':'#5386ff'):'#dedfff'
+   ctx.beginPath();ctx.arc(x,y,r+(g.audio&&sin(b)>0?1:0),0,2*PI);ctx.fill()
+  }
+  if(g.light)for(let j=0;j<110;j++)box(x+d*j*cos(b/5)*.65-j*.14,68+j,1+floor(j*.28),1,d>0?'#ff99dd36':'#00ffff36')
+ }
+ box(119,14,2,19,'#dee2fe')
+ for(let j=-4;j<=4;j++)for(let i=-4;i<=4;i++)if(i*i+j*j<=18)box(119+i*3,42+j*3,3,3,['#3f31ac','#7c62ec','#ffd7ff','#43eaff','#fff'][Math.abs(i+j*2+floor(t*4))%5])
+ if(scene!=="entry"||sceneTime>.48)dancer(120,88,1+g.dj,b)
+ box(86,81,68,23,'#0e113a');box(87,81,66,4,'#af99fe')
+ for(let i=0;i<15;i++){
+  const h=3+floor(10*Math.abs(sin(b/2+i)))
+  box(91+i*4,100-h,3,h,i%2?'#ff50ab':'#23ffff')
+ }
+ for(let i=0;i<crowd();i++){
+  const [x,y]=[[88,151],[147,145],[119,184],[61,174],[180,175],[118,123],[93,204],[149,203],[35,158],[206,158],[118,154],[88,178],[151,176],[62,146],[178,146]][i]
+  const arrive=scene==='entry'?clamp((sceneTime-.65-i*.055)*1.6):1
+  if(arrive>0)dancer(x+floor(4*sin(t+i)),y+(270-y)*(1-arrive)**2,i,b)
+ }
+ if(scene==='entry'){
+  for(let i=0;i<6;i++)box(40*i,0,40,240,'rgba(0,0,18,'+clamp(1-sceneTime*1.8+i*.12)+')')
+ }
+ box(0,0,240,17,'#ecf2ff')
+ label('客 '+crowd(),5,12);label('￥'+g.cash,72,12);label('心情 '+mood(),175,12)
+ box(0,222,240,18,'#111441')
+ label('第 '+g.day+' 天 / 30',6,235,'#fff')
+ label('目标 '+g.goal,101,235,'#61edff')
+ label(running?'营业中':g.started?'已暂停':'准备中',201,235,'#ffe286')
+}
+
+
+// 存档只保留经营进度，重新打开时暂停营业
+const key='disco05-v1'
+let g,running=false,stack=[],elapsed=0,toast,ac,timer
+const prices=[[300,500,800,1200,1800,2500],[500,800,1000,1200,1500,1700],[1000,1500,500,900],[300,600]]
+const names=[['暴力小精灵','节拍客','传教士丹尼','激情小护士','狂舞机器人','劲斗小霸王'],prices[1].map((_,i)=>'照明设备 '+(i+1)),['扬声器 1','扬声器 2','主持人控制设备 1','主持人控制设备 2'],['打印广告传单','在报上登广告']]
+const cats=['聘用主持人','购买视觉效果','购买音响设备','广告']
+const money=n=>'￥'+n
+
+// 每局独立记录，旧存档沿用已经取得的设备和营业进度
+const tasks=['聘用第一位主持人','购买一套灯光','投放一次广告','完成首次营业','单晚接待 8 位客人']
+const rewards=[100,100,100,200,200]
+
+// 按实际操作发放一次性奖励，允许提前完成
+function award(i){
+ if(g.done.includes(i))return 0
+ g.done.push(i)
+ g.cash+=rewards[i]
+ return rewards[i]
+}
+
+// 首次进入介绍当前级别，确认后保持准备状态
+function welcome(){
+ const text='嘿，新老板！舞厅交给你了。\n启动资金 '+money(g.cash)+'，30 天内让净资金达到 '+money(g.goal)+'。\n先聘位主持人吧！点黄色任务栏就能去挑选，准备好再开始营业。'
+ show('老板来信',[['开始经营',closeAll]],text)
+ const line=$('panel').querySelector('p')
+ const owner=document.createElement('canvas')
+ owner.width=32
+ owner.height=32
+ owner.style='width:4em;float:left;margin-right:.6em;background:#362872'
+ owner.getContext('2d').drawImage(ctx.canvas,104,60,32,32,0,0,32,32)
+ line.before(owner)
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)return
+ const start=performance.now()
+ // 文本逐字出现，预留完整段落高度避免按钮跳动
+ function type(now){
+  if(!line.isConnected)return
+  const n=floor((now-start)/24)
+  line.replaceChildren(text.slice(0,n))
+  if(n>=text.length)return
+  const rest=document.createElement('span')
+  rest.style.visibility='hidden'
+  rest.textContent=text.slice(n)
+  line.append(rest)
+  requestAnimationFrame(type)
+ }
+
+ requestAnimationFrame(type)
+}
+
+// 经营建议优先处理目标、债务和低资金，避免推荐买不起的设备
+function advice(){
+ const gap=g.goal-g.cash+g.debt
+ if(gap<=forecast().net+forecast().pay)return '今晚结算后预计达标！'
+ if(g.debt)return '今晚自动还款 '+money(forecast().pay)
+ if(g.cash<300)return '先营业攒钱，今晚预计净赚 '+money(forecast().net)
+ if(crowd()===15)return '舞池满员！今晚不用再投广告'
+ if(mood()<60&&g.cash>=500&&!g.audio)return '心情偏低，可添置主持人控制设备'
+ if(crowd()<8&&!g.ad)return '客人有点少，传单能多带来 4 人'
+ return '离目标还差 '+money(gap)+'，今晚预计净赚 '+money(forecast().net)
+}
+
+// 任务栏直达对应菜单，资金进度扣除未还债务
+function guide(){
+ const visible=scene==='club'&&!stack.length&&!g.end
+ $('guide').hidden=!visible
+ $('menu').classList.remove('glow')
+ $('ok').classList.remove('glow')
+ if(!visible)return
+ const net=g.cash-g.debt
+ $('amount').textContent='净资金 '+money(net)+' / '+money(g.goal)
+ $('progress').value=clamp(net/g.goal)
+ const i=tasks.findIndex((_,n)=>!g.done.includes(n))
+ const category=[0,1,3,undefined,3][i]
+ const need=i===4?8-crowd():0
+ const buy=category!==undefined&&(i!==4||need>0&&!g.ad)
+ const cost=buy?prices[category][need>4?1:0]:0
+ const canBuy=buy&&g.cash>=cost
+ const next=g.started?'继续营业':'开始营业'
+ const hint=running?'营业中 · '+advice():canBuy?'点这里 → '+cats[category]+'  ·  '+money(cost)+' 起':buy?'资金不足，先'+next:next+' → 打烊时结算'
+ $('mission').textContent=i<0?'★ 新手任务全部完成': '★ '+tasks[i]+'　+'+rewards[i]
+ $('action').textContent=i<0?advice():hint
+ $('guide').onclick=()=>running||i<0?statusPage():canBuy?shop(category):confirmChoice()
+ if(!running)$(canBuy?'menu':'ok').classList.add('glow')
+}
+
+// 级别决定目标，开局先留出布置时间
+function fresh(level){
+ return {done:[],seen:false,started:false,day:1,level,goal:[10000,16000,23000][level-1],cash:2000,dj:0,light:0,audio:0,ad:0,debt:0,fame:0,secs:0,end:''}
+}
+
+function save(){
+ try{localStorage.setItem(key,JSON.stringify(g))}catch{notice('无法保存，当前进度仅本次有效')}
+}
+
+function notice(s){
+ clearTimeout(toast)
+ $('msg').textContent=s
+ toast=setTimeout(()=>$('msg').textContent='',1800)
+}
+
+// 宣传增加当晚客流，设备与主持人提高心情和消费
+function crowd(){
+ return Math.min(15,3+g.fame+g.dj+[0,4,8][g.ad])
+}
+
+function mood(){
+ return Math.min(100,32+g.dj*6+g.light*5+[0,8,15,5,10][g.audio%8]+(g.audio>>3)*5)
+}
+
+function forecast(){
+ const sales=crowd()*(46+mood())
+ const cost=90+g.dj*15+g.light*5
+ const pay=Math.min(g.debt,110)
+ return {sales,cost,pay,net:sales-cost-pay}
+}
+
+// 每次只结算一天，剩余债务不计入达标资金
+function settle(){
+ running=false
+ const {sales,cost,pay,net}=forecast()
+ const day=g.day
+ g.cash+=net
+ g.debt-=pay
+ g.started=false
+ const bonus=award(3)+(crowd()>=8?award(4):0)
+ best=Math.max(best,g.cash-g.debt)
+ try{localStorage.setItem(key+'-best',best)}catch{}
+ g.secs=0
+ const report='客人 '+crowd()+' 人　心情 '+mood()+'\n营业收入 '+money(sales)+'\n运营成本 '+money(cost)+'　还贷 '+money(pay)+'\n本晚净收入 '+money(net)+(bonus?'\n任务奖励 +'+bonus:'')+'\n扣除欠款后 '+money(g.cash-g.debt)+' / '+g.goal
+ if(mood()>=45&&crowd()>=5)g.fame=Math.min(7,g.fame+1)
+ g.ad=0
+ if(g.cash-g.debt>=g.goal)g.end='挑战成功！'
+ else if(day===30)g.end='30 天挑战结束'
+ else g.day++
+ g.report=report
+ save()
+ stack=[]
+ show(g.end||'第 '+day+' 天 · 打烊',[[g.end?'选择新挑战':'准备下一晚',()=>g.end?levels():closeAll()]],report)
+}
+
+// 主持人和灯光按档位升级，音响的两类设备可分别购买
+function shop(k){
+ const rows=names[k].map((name,i)=>{
+  const price=prices[k][i],field=['dj','light','audio','ad'][k]
+  const old=k===2?(i<2?g.audio%8:g.audio>>3):g[field]
+  const grade=k===2?i%2+1:i+1
+  const owned=k===3?old>0:old>=grade
+  return [name,()=>{
+   if(owned)return notice(k===3?'本晚已投放广告':'已拥有同档或更高档')
+   if(g.cash<price)return notice('无法负担这件商品的费用')
+   g.cash-=price
+   g[field]=k!==2?grade:i<2?g.audio-g.audio%8+grade:g.audio%8+grade*8
+   const bonus=k===2?0:award(k===3?2:k)
+   save()
+   closeAll()
+   notice(name+'　−'+price+(bonus?' · 任务奖励 +'+bonus:''))
+  },owned?'已购':money(price)]
+ })
+ show(cats[k]+' · '+money(g.cash),rows)
+}
+
+function loan(){
+ if(g.debt)return notice('请先还清现有贷款')
+ show('贷款',[['确认贷款',()=>{
+  g.cash+=1000
+  g.debt=1100
+  save()
+  closeAll()
+  notice('贷款已批准　+1000')
+ }],['取消',back]],'可贷款 1000 元，利息 10%。\n从今晚起，每晚还款 110 元，共 10 晚。')
+}
+
+function statusPage(){
+ const f=forecast()
+ show('状态 · 级别 '+g.level,[['返回',back]],'剩余天数 '+(31-g.day)+'　现金 '+money(g.cash)+'\n人气 '+g.fame+'　心情 '+mood()+'　客人 '+crowd()+'\n未还款 '+money(g.debt)+'　目标 '+money(g.goal)+'\n预计收入 '+money(f.sales)+'　成本 '+money(f.cost)+'\n本晚还款 '+money(f.pay)+'　预计净赚 '+money(f.net)+'\n主持人 '+(names[0][g.dj-1]||'驻场新人')+'　灯光 '+g.light+' 级')
+}
+
+function levels(){
+ show('选择级别',[1,2,3].map(l=>['级别 '+l,()=>show('重新开始？',[['确认开始',()=>{
+  g=fresh(l)
+  save()
+  enterClub()
+ }],['取消',back]],'将替换当前存档。30 天内扣除欠款后达到 '+money(fresh(l).goal)+'。'),money(fresh(l).goal)]))
+}
+
+function help(){
+ show('游戏规则',[['返回',back]],'30 天内让现金减去欠款达到目标。准备不限时，按 5 营业或暂停，每晚 30 秒。开业后可提前打烊。任务可跳过或提前完成，每项只奖励一次。\n主持人吸引客人，灯光和音响提高心情。心情达 45 且有 5 位客人，每晚人气 +1，最多 7。广告只管一晚。\n自动存档。收支、部分名称和价格、还款及高级目标为试玩版设定。')
+}
+
+// 菜单暂停计时，返回时保留上次的选择
+function menu(){
+ if(scene==='home')return toTitle()
+ if(stack.length)return closeAll()
+ if(g.end)return show(g.end,[['新游戏',levels],['游戏规则',help],['主菜单',home]],g.report)
+ show('游戏选项 · '+money(g.cash),[...cats.map((s,i)=>[s,()=>shop(i)]),['贷款',loan],['状态',statusPage],...(g.started?[['立即打烊',()=>show('今晚预计净赚 '+money(forecast().net),[['确认打烊',settle],['返回',back]])]]:[]),['游戏规则',help],['新游戏',levels],['主菜单',home]])
+}
+
+function show(title,rows,info=''){
+ running=false
+ stack.push({title,rows,info,i:0})
+ render()
+}
+
+function closeAll(){
+ stack=[]
+ render()
+}
+
+function back(){
+ if(scene==='home'&&stack.length===1)return toTitle()
+ if(!stack.length)return g.end?menu():statusPage()
+ stack.pop()
+ render()
+}
+
+function render(){
+ guide()
+ $('msg').textContent=''
+ const p=$('panel'),s=stack.at(-1)
+ p.replaceChildren()
+ if(s){
+  p.innerHTML='<h3>'+s.title+'</h3>'+(s.info?'<p>'+s.info+'</p>':'')
+  s.rows.forEach(([name,fn,price],i)=>{
+   const el=document.createElement('button')
+   el.className='row'+(i===s.i?' active':'')
+   el.innerHTML='<span>'+name+'</span><small>'+(price||'')+'</small>'
+   el.onclick=fn
+   p.append(el)
+  })
+  const el=p.querySelector('.active')
+  if(el.offsetTop+el.offsetHeight>p.clientHeight)p.scrollTop=el.offsetTop+el.offsetHeight-p.clientHeight
+ }
+ if(scene==='title'||scene==='entry'){
+  $('menu').textContent='跳过'
+  $('ok').textContent='开始'
+  $('back').textContent='跳过'
+  $('left').textContent='DISCO'
+  $('right').textContent='跳过'
+  return
+ }
+ $('menu').textContent=scene==='home'?'标题':s?'关闭':'菜单'
+ $('ok').textContent=s?'选择':g.end?'结果':running?'暂停':g.started?'继续营业':'开始营业'
+ $('back').textContent=s?'返回':g.end?'结果':'状态'
+ $('left').textContent=s?'▲ ▼':'级别 '+g.level
+ $('right').textContent=s?'返回':money(g.cash)
+}
+
+function move(d){
+ if(!stack.length)menu()
+ else{
+  const s=stack.at(-1)
+  s.i=(s.i+d+s.rows.length)%s.rows.length
+  render()
+ }
+}
+
+function confirmChoice(){
+ const s=stack.at(-1)
+ if(s)return s.rows[s.i][1]()
+ if(g.end)return menu()
+ g.started=true
+ running=!running
+ render()
+ save()
+}
+
+// 合成短促的电子鼓和低音，用户主动开启后才播放
+function music(){
+ ac??=new AudioContext()
+ ac.resume()
+ if(timer){
+  clearInterval(timer)
+  timer=null
+  $('sound').textContent='♫ 开音乐'
+  return
+ }
+ let beat=0
+ timer=setInterval(()=>{
+  if(document.hidden||!running)return
+  const now=ac.currentTime
+  const osc=ac.createOscillator(),amp=ac.createGain()
+  osc.type=beat%2?'triangle':'sine'
+  osc.frequency.value=[130,330,110,392,130,440,98,392][beat++%8]
+  amp.gain.setValueAtTime(.065,now)
+  amp.gain.exponentialRampToValueAtTime(.0001,now+.23)
+  osc.connect(amp).connect(ac.destination)
+  osc.start();osc.stop(now+.24)
+ },250)
+ $('sound').textContent='♫ 静音'
+}
+
+$('sound').onclick=music
+$('menu').onclick=menu
+$('up').onclick=()=>move(-1)
+$('down').onclick=()=>move(1)
+$('ok').onclick=confirmChoice
+$('back').onclick=back
+document.querySelector('canvas').onclick=confirmChoice
+// 先处理场景跳过，避免同一次点击又触发菜单动作
+document.addEventListener('click',e=>{
+ if(e.target.closest('#sound')||!e.target.closest('main'))return
+ if(scene==='title'||scene==='entry'){
+  e.stopPropagation()
+  skipScene()
+ }
+},true)
+
+document.onkeydown=e=>{
+ if(e.ctrlKey||e.metaKey||e.altKey||e.key==='Tab')return
+ if(scene==='title'||scene==='entry'){
+  e.preventDefault()
+  if(!e.repeat)skipScene()
+  return
+ }
+ const id=({ArrowUp:'up',2:'up',ArrowDown:'down',8:'down',Enter:'ok',5:'ok',' ':'ok',Escape:'back',0:'back',m:'menu',M:'menu'})[e.key]
+ if(id){
+  e.preventDefault()
+  if(!e.repeat||['up','down'].includes(id))$(id).click()
+ }
+}
+
+// 离开页面自动暂停，避免后台消耗营业时间
+document.onvisibilitychange=()=>{
+ if(document.hidden){
+  running=false
+  save()
+  render()
+ }
+}
+
+let last=0
+// 暂停时保留舞台动画，只有营业状态推进天数
+function frame(now){
+ const dt=Math.min(.2,(now-last)/1000)
+ if(dt<.032)return requestAnimationFrame(frame)
+ last=now
+ elapsed+=dt
+ sceneTime+=dt
+ if(scene==='title'){
+  titleScreen(sceneTime)
+  $('center').textContent=sceneTime<2.45?'点击跳过':'按任意键开始'
+  return requestAnimationFrame(frame)
+ }
+ if(scene==='entry'&&sceneTime>=2.2)skipScene()
+ if(running){
+  g.secs+=dt
+  if(g.secs>=30)settle()
+ }
+ if(!stack.length)room(elapsed)
+ $('center').textContent=scene==='entry'?'舞厅入场中':stack.length?'5 选择':g.end||(g.started?'打烊倒计时 '+Math.ceil(30-g.secs)+' 秒':'准备中 · 不限时')
+ requestAnimationFrame(frame)
+}
+
+// 恢复本机存档并启动舞厅
+try{best=Number(localStorage.getItem(key+"-best"))||0;g=JSON.parse(localStorage.getItem(key))}catch{}
+g??=fresh(1)
+// 兼容任务上线前的存档，不补发过去的奖励
+g.started??=g.secs>0
+g.seen??=Boolean(g.started||g.day>1||g.dj||g.light||g.audio||g.ad||g.debt)
+g.done??=tasks.map((_,i)=>i).filter(i=>[g.dj,g.light,g.ad,g.day>1,false][i])
+render()
+requestAnimationFrame(frame)
+</script></html>
