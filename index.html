@@ -4,7 +4,7 @@
 <title>DISCO · 霓虹舞厅</title>
 <style>
 *{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-content:center;justify-items:center;background:radial-gradient(ellipse at 50% 38%,#42297a,transparent 64%),repeating-linear-gradient(90deg,#ffffff04 0 1px,transparent 1px 42px),repeating-linear-gradient(#ffffff04 0 1px,transparent 1px 42px),#100c25;color:#cbc3ed;font:15px system-ui;touch-action:manipulation}
-main{width:min(96vw,59svh,530px);font-size:min(4vw,2.45svh,22px);padding:0 4% 4%;background:linear-gradient(110deg,#faf9ff,#c7c9dc 26%,#9499b6 63%,#e3e4f1);border-radius:9%/7%;box-shadow:inset 0 3px 2px white,inset 0 -5px 3px #707293,0 7px #48496e,0 28px 55px #08041c}
+main{width:min(96vw,56svh,530px);font-size:min(4vw,2.3svh,22px);padding:0 4% 4%;background:linear-gradient(110deg,#faf9ff,#c7c9dc 26%,#9499b6 63%,#e3e4f1);border-radius:9%/7%;box-shadow:inset 0 3px 2px white,inset 0 -5px 3px #707293,0 7px #48496e,0 28px 55px #08041c}
 header,footer{display:flex;align-items:center;justify-content:space-between}
 header{height:3em;padding:0 .6em;color:#353452;text-shadow:0 1px white}
 strong{font:bold italic 1.35em Arial;letter-spacing:.09em}
@@ -25,6 +25,7 @@ footer{font-weight:bold;background:#edf2ff;color:#222947;height:2em;padding:0 .6
 nav{display:grid;grid-template-columns:1.55fr 1fr 1.55fr 1fr 1.55fr;gap:.35em;margin:.85em 0 .3em}
 #ok{background:linear-gradient(#ff6581,#b70537);color:white;box-shadow:0 3px #82072f,inset 0 2px #ffa4ad}
 aside{margin-top:2em;font-size:13px;letter-spacing:.06em;text-align:center}
+#night{background:#332865;color:#dcfcff;border-radius:0;width:100%;font-size:.83em;box-shadow:none}
 #guide{width:100%;background:#18153d;color:#ffdf70;text-align:left;padding:.55em .8em;font-size:.86em;box-shadow:none;border-radius:0;border-top:1px solid #534287}
 #guide span{display:block;color:#fff;font-weight:400;line-height:1.6}
 #guide small{color:#94f6ff}
@@ -36,7 +37,7 @@ nav{grid-template-columns:1.4fr 1fr 2.2fr 1fr 1.4fr}
 </style>
 <main><header><strong>DISCO</strong><i></i><button id="sound">♫ 开音乐</button></header>
 <section><div id="lcd"><canvas width="240" height="240"></canvas><div id="panel"></div><div id="msg" role="status"></div></div>
-<button id="guide" hidden><b id="mission"></b><span id="action"></span><progress id="progress" max="1"></progress><small id="amount"></small></button>
+<button id="night" hidden></button><button id="guide" hidden><b id="mission"></b><span id="action"></span><progress id="progress" max="1"></progress><small id="amount"></small></button>
 <footer><span id="left"></span><small id="center"></small><span id="right"></span></footer></section>
 <nav><button id="menu">菜单</button><button id="up">▲</button><button id="ok">营业</button><button id="down">▼</button><button id="back">状态</button></nav></main>
 <aside>2 / 8 上下　·　5 确认　·　0 返回　·　M 菜单</aside>
@@ -236,7 +237,7 @@ function skipScene(){
 
 // 墙面、灯球、灯光和音响随设备投入变化
 function room(t){
- const b=t*PI*4
+ const b=t*PI*tempo[g.style]/30
  for(let y=0;y<240;y++)box(0,y,240,1,'hsl(222 89% '+(24+y*.14)+'%)')
  for(let x=0;x<240;x++){
   const d=floor(Math.abs(x-120)/2)
@@ -246,7 +247,7 @@ function room(t){
  for(let j=0;j<5;j++)for(let i=0;i<5;i++){
   const x=120+(i-j)*24,y=108+(i+j)*12
   tile(x,y,24,12,'#1b197d')
-  tile(x,y,23,11,['#00afe6','#514aff','#09e4ee','#fb50da','#fff6bc','#9f74ff'][(i*3+j+floor(t*2))%(g.light?6:3)])
+  if(Math.abs(i-j)<=2+g.hall)tile(x,y,23,11,['#00afe6','#514aff','#09e4ee','#fb50da','#fff6bc','#9f74ff'][(i*3+j+floor(t*2))%(g.light?6:3)])
  }
  for(let d of [-1,1]){
   for(let i=0;i<6;i++)for(let j=0;j<3;j++){
@@ -270,10 +271,11 @@ function room(t){
   const h=3+floor(10*Math.abs(sin(b/2+i)))
   box(91+i*4,100-h,3,h,i%2?'#ff50ab':'#23ffff')
  }
+ const count=guests()
  for(let i=0;i<crowd();i++){
   const [x,y]=[[88,151],[147,145],[119,184],[61,174],[180,175],[118,123],[93,204],[149,203],[35,158],[206,158],[118,154],[88,178],[151,176],[62,146],[178,146]][i]
   const arrive=scene==='entry'?clamp((sceneTime-.65-i*.055)*1.6):1
-  if(arrive>0)dancer(x+floor(4*sin(t+i)),y+(270-y)*(1-arrive)**2,i,b)
+  if(arrive>0)dancer(x+floor(4*sin(t+i)),y+(270-y)*(1-arrive)**2,(i<count[0]?0:i<count[0]+count[1]?1:2)+3*(i%2),b)
  }
  if(scene==='entry'){
   for(let i=0;i<6;i++)box(40*i,0,40,240,'rgba(0,0,18,'+clamp(1-sceneTime*1.8+i*.12)+')')
@@ -342,7 +344,7 @@ function advice(){
  if(gap<=forecast().net+forecast().pay)return '今晚结算后预计达标！'
  if(g.debt)return '今晚自动还款 '+money(forecast().pay)
  if(g.cash<300)return '先营业攒钱，今晚预计净赚 '+money(forecast().net)
- if(crowd()===15)return '舞池满员！今晚不用再投广告'
+ if(crowd()===capacity())return '舞池满员！今晚不用再投广告'
  if(mood()<60&&g.cash>=500&&!g.audio)return '心情偏低，可添置主持人控制设备'
  if(crowd()<8&&!g.ad)return '客人有点少，传单能多带来 4 人'
  return '离目标还差 '+money(gap)+'，今晚预计净赚 '+money(forecast().net)
@@ -351,6 +353,8 @@ function advice(){
 // 任务栏直达对应菜单，资金进度扣除未还债务
 function guide(){
  const visible=scene==='club'&&!stack.length&&!g.end
+ $('night').hidden=!visible
+ $('night').textContent=nights[g.event][0]+' · '+styles[g.style]+' · 门票 '+money(g.ticket)+' · '+crowd()+'/'+capacity()+'  ›'
  $('guide').hidden=!visible
  $('menu').classList.remove('glow')
  $('ok').classList.remove('glow')
@@ -374,7 +378,7 @@ function guide(){
 
 // 级别决定目标，开局先留出布置时间
 function fresh(level){
- return {done:[],seen:false,started:false,day:1,level,goal:[10000,16000,23000][level-1],cash:2000,dj:0,light:0,audio:0,ad:0,debt:0,fame:0,secs:0,end:''}
+ return {ticket:40,style:1,hall:0,event:0,done:[],seen:false,started:false,day:1,level,goal:[10000,16000,23000][level-1],cash:2000,dj:0,light:0,audio:0,ad:0,debt:0,fame:0,secs:0,end:''}
 }
 
 function save(){
@@ -387,18 +391,93 @@ function notice(s){
  toast=setTimeout(()=>$('msg').textContent='',1800)
 }
 
+// 不同客群对票价和音乐的偏好，活动客流按当晚实际需求计算
+const groups=['学生','舞迷','白领']
+const styles=['流行','迪斯科','放克']
+const tracks=[[196,294,330,392,196,330,294,247],[130,330,110,392,130,440,98,392],[98,147,196,233,110,220,165,147]]
+const tempo=[108,120,96]
+const nights=[
+ ['开业派对',[0,0,0]],
+ ['校园放假',[6,0,0]],
+ ['舞团聚会',[0,5,0]],
+ ['公司团建',[0,0,5]],
+ ['演出散场',[2,3,2]],
+ ['雨夜特惠',[-1,0,0]],
+ ['周末夜市',[3,0,2]]
+]
+const capacity=()=>[9,12,15][g.hall]
+
+// 低价吸引学生，高价主要保留白领，满场按到店比例分配名额
+function guests(){
+ const base=3+g.fame+g.dj+[0,4,8][g.ad]
+ const demand=groups.map((_,i)=>{
+  const regular=floor((base+2-i)/3)
+  const extra=nights[g.event][1][i]+(g.style===i?1:0)
+  const sensitivity=[1.65,1,.38][i]
+  return Math.max(0,Math.round((regular+extra)*(1+(40-g.ticket)*sensitivity/80)))
+ })
+ const total=demand.reduce((a,b)=>a+b,0)
+ if(total<=capacity())return demand
+ const share=demand.map(n=>n*capacity()/total)
+ const count=share.map(floor)
+ while(count.reduce((a,b)=>a+b,0)<capacity()){
+  const remainder=share.map((n,i)=>n-count[i])
+  count[remainder.indexOf(Math.max(...remainder))]++
+ }
+ return count
+}
+
+// 新的一天才抽取事件，刷新和暂停保留当天安排
+function nextNight(){
+ g.day++
+ g.event=(g.event+floor(Math.random()*5))%6+1
+}
+
+// 修改后原位刷新收入估算，开始营业后锁定当晚票价和曲风
+function plan(index=0){
+ const count=guests()
+ const fee=[1100,1700][g.hall]
+ const info=nights[g.event][0]+' · '+['试试不同票价','学生多，偏爱低价','舞迷偏爱迪斯科','白领偏爱放克','舞迷和散场客涌入','学生减少','学生和白领增加'][g.event]+'\n'+groups.map((s,i)=>s+count[i]).join('　')+'　共 '+crowd()+'/'+capacity()+'\n预计净赚 '+money(forecast().net)+'　现金 '+money(g.cash)
+ const change=(field,value,i)=>{
+  if(g.started)return notice('开业后请等下一晚再调整')
+  g[field]=value
+  save()
+  stack.pop()
+  plan(i)
+ }
+ show('今晚安排 · 第 '+g.day+' 天',[
+  ['门票  −10',()=>change('ticket',Math.max(10,g.ticket-10),0),money(g.ticket)],
+  ['门票  +10',()=>change('ticket',Math.min(90,g.ticket+10),1),money(g.ticket)],
+  ['换曲风 ↻',()=>change('style',(g.style+1)%3,2),styles[g.style]+' · '+groups[g.style]+'喜欢'],
+  ['扩建舞厅',()=>{
+   if(!fee||g.started)return notice(fee?'打烊后可扩建':'已达到最大容量')
+   if(g.cash<fee)return notice('资金不足')
+   show('扩建舞厅',[['确认扩建',()=>{
+    g.cash-=fee
+    g.hall++
+    save()
+    closeAll()
+    notice('新舞池开放，可容纳 '+capacity()+' 人')
+   }],['取消',back]],'花费 '+money(fee)+'，容量增加 3 人。每晚运营成本增加 25 元。')
+  },fee?'+3 人 · '+money(fee):'已满级'],
+  ['返回舞厅',closeAll]
+ ],info)
+ stack.at(-1).i=index
+ render()
+}
+
 // 宣传增加当晚客流，设备与主持人提高心情和消费
 function crowd(){
- return Math.min(15,3+g.fame+g.dj+[0,4,8][g.ad])
+ return guests().reduce((a,b)=>a+b,0)
 }
 
 function mood(){
- return Math.min(100,32+g.dj*6+g.light*5+[0,8,15,5,10][g.audio%8]+(g.audio>>3)*5)
+ return Math.min(100,32+Math.round(18*guests()[g.style]/Math.max(1,crowd()))+g.dj*6+g.light*5+[0,8,15,5,10][g.audio%8]+(g.audio>>3)*5)
 }
 
 function forecast(){
- const sales=crowd()*(46+mood())
- const cost=90+g.dj*15+g.light*5
+ const sales=crowd()*(g.ticket+mood())+guests()[2]*16
+ const cost=90+25*g.hall+g.dj*15+g.light*5
  const pay=Math.min(g.debt,110)
  return {sales,cost,pay,net:sales-cost-pay}
 }
@@ -415,12 +494,12 @@ function settle(){
  best=Math.max(best,g.cash-g.debt)
  try{localStorage.setItem(key+'-best',best)}catch{}
  g.secs=0
- const report='客人 '+crowd()+' 人　心情 '+mood()+'\n营业收入 '+money(sales)+'\n运营成本 '+money(cost)+'　还贷 '+money(pay)+'\n本晚净收入 '+money(net)+(bonus?'\n任务奖励 +'+bonus:'')+'\n扣除欠款后 '+money(g.cash-g.debt)+' / '+g.goal
+ const report=nights[g.event][0]+' · '+styles[g.style]+' · 票价 '+money(g.ticket)+'\n客人 '+crowd()+' 人　心情 '+mood()+'\n营业收入 '+money(sales)+'\n运营成本 '+money(cost)+'　还贷 '+money(pay)+'\n本晚净收入 '+money(net)+(bonus?'\n任务奖励 +'+bonus:'')+'\n扣除欠款后 '+money(g.cash-g.debt)+' / '+g.goal
  if(mood()>=45&&crowd()>=5)g.fame=Math.min(7,g.fame+1)
  g.ad=0
  if(g.cash-g.debt>=g.goal)g.end='挑战成功！'
  else if(day===30)g.end='30 天挑战结束'
- else g.day++
+ else nextNight()
  g.report=report
  save()
  stack=[]
@@ -473,7 +552,7 @@ function levels(){
 }
 
 function help(){
- show('游戏规则',[['返回',back]],'30 天内让现金减去欠款达到目标。准备不限时，按 5 营业或暂停，每晚 30 秒。开业后可提前打烊。任务可跳过或提前完成，每项只奖励一次。\n主持人吸引客人，灯光和音响提高心情。心情达 45 且有 5 位客人，每晚人气 +1，最多 7。广告只管一晚。\n自动存档。收支、部分名称和价格、还款及高级目标为试玩版设定。')
+ show('游戏规则',[['返回',back]],'30 天内让现金减去欠款达到目标。准备不限时，按 5 营业或暂停，每晚 30 秒。开业后可提前打烊。任务可跳过或提前完成，每项只奖励一次。\n点舞池下的活动栏调票价、换曲风或扩建。学生喜欢流行，舞迷喜欢迪斯科，白领喜欢放克。票价越高，学生越少。\n主持人吸引客人，灯光和音响提高心情。心情达 45 且有 5 位客人，每晚人气 +1，最多 7。广告只管一晚。\n自动存档。收支、部分名称和价格、还款及高级目标为试玩版设定。')
 }
 
 // 菜单暂停计时，返回时保留上次的选择
@@ -481,7 +560,7 @@ function menu(){
  if(scene==='home')return toTitle()
  if(stack.length)return closeAll()
  if(g.end)return show(g.end,[['新游戏',levels],['游戏规则',help],['主菜单',home]],g.report)
- show('游戏选项 · '+money(g.cash),[...cats.map((s,i)=>[s,()=>shop(i)]),['贷款',loan],['状态',statusPage],...(g.started?[['立即打烊',()=>show('今晚预计净赚 '+money(forecast().net),[['确认打烊',settle],['返回',back]])]]:[]),['游戏规则',help],['新游戏',levels],['主菜单',home]])
+ show('游戏选项 · '+money(g.cash),[['今晚安排',()=>plan()],...cats.map((s,i)=>[s,()=>shop(i)]),['贷款',loan],['状态',statusPage],...(g.started?[['立即打烊',()=>show('今晚预计净赚 '+money(forecast().net),[['确认打烊',settle],['返回',back]])]]:[]),['游戏规则',help],['新游戏',levels],['主菜单',home]])
 }
 
 function show(title,rows,info=''){
@@ -548,6 +627,7 @@ function confirmChoice(){
  if(s)return s.rows[s.i][1]()
  if(g.end)return menu()
  g.started=true
+ if(!running&&timer){music();music()}
  running=!running
  render()
  save()
@@ -569,15 +649,16 @@ function music(){
   const now=ac.currentTime
   const osc=ac.createOscillator(),amp=ac.createGain()
   osc.type=beat%2?'triangle':'sine'
-  osc.frequency.value=[130,330,110,392,130,440,98,392][beat++%8]
+  osc.frequency.value=tracks[g.style][beat++%8]
   amp.gain.setValueAtTime(.065,now)
   amp.gain.exponentialRampToValueAtTime(.0001,now+.23)
   osc.connect(amp).connect(ac.destination)
   osc.start();osc.stop(now+.24)
- },250)
+ },30000/tempo[g.style])
  $('sound').textContent='♫ 静音'
 }
 
+$('night').onclick=()=>plan()
 $('sound').onclick=music
 $('menu').onclick=menu
 $('up').onclick=()=>move(-1)
@@ -644,6 +725,10 @@ function frame(now){
 try{best=Number(localStorage.getItem(key+"-best"))||0;g=JSON.parse(localStorage.getItem(key))}catch{}
 g??=fresh(1)
 // 兼容任务上线前的存档，不补发过去的奖励
+g.ticket??=40
+g.style??=1
+g.hall??=g.day>1?2:0
+g.event??=g.day===1?0:1
 g.started??=g.secs>0
 g.seen??=Boolean(g.started||g.day>1||g.dj||g.light||g.audio||g.ad||g.debt)
 g.done??=tasks.map((_,i)=>i).filter(i=>[g.dj,g.light,g.ad,g.day>1,false][i])
